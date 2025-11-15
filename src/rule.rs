@@ -175,6 +175,15 @@ impl Rule {
     pub fn is_match(&self, event: &Event) -> bool {
         self.detection.evaluate(event)
     }
+
+    /// Check multiple events against the rule and return a vector describing
+    /// which events matched.
+    pub fn match_events<'a, I>(&self, events: I) -> Vec<bool>
+    where
+        I: IntoIterator<Item = &'a Event>,
+    {
+        self.detection.evaluate_many(events)
+    }
 }
 
 #[cfg(test)]

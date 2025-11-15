@@ -20,6 +20,17 @@ impl FieldGroup {
     fn evaluate(&self, event: &Event) -> bool {
         self.fields.iter().all(|field| field.evaluate(event))
     }
+
+    fn evaluate_many(&self, events: &[&Event]) -> Vec<bool> {
+        let mut result = vec![true; events.len()];
+        for field in &self.fields {
+            let field_matches = field.evaluate_many(events);
+            for (acc, value) in result.iter_mut().zip(field_matches.iter()) {
+                *acc &= *value;
+            }
+        }
+        result
+    }
 }
 
 impl TryFrom<serde_norway::Mapping> for FieldGroup {
@@ -122,6 +133,29 @@ impl Selection {
                 .values()
                 .any(|v| keywords.iter().any(|kw| v.contains_keyword(kw))),
             Self::Field(field_groups) => field_groups.iter().any(|g| g.evaluate(event)),
+        }
+    }
+
+    pub(crate) fn evaluate_many(&self, events: &[&Event]) -> Vec<bool> {
+        match &self {
+            Self::Keyword(keywords) => events
+                .iter()
+                .map(|event| {
+                    event
+                        .values()
+                        .any(|v| keywords.iter().any(|kw| v.contains_keyword(kw)))
+                })
+                .collect(),
+            Self::Field(field_groups) => {
+                let mut result = vec![false; events.len()];
+                for group in field_groups {
+                    let matches = group.evaluate_many(events);
+                    for (acc, value) in result.iter_mut().zip(matches.iter()) {
+                        *acc |= *value;
+                    }
+                }
+                result
+            }
         }
     }
 }

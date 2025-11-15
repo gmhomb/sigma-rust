@@ -96,6 +96,19 @@ impl Detection {
         self.eval(event, &self.ast, &mut HashMap::new())
     }
 
+    pub(crate) fn evaluate_many<'a, I>(&self, events: I) -> Vec<bool>
+    where
+        I: IntoIterator<Item = &'a Event>,
+    {
+        let events: Vec<&Event> = events.into_iter().collect();
+        if events.is_empty() {
+            return Vec::new();
+        }
+
+        let mut lookup = HashMap::new();
+        self.eval_many(&events, &self.ast, &mut lookup)
+    }
+
     fn evaluate_selection(
         &self,
         name: &str,
@@ -113,6 +126,23 @@ impl Detection {
             // whether all selections in the condition are covered
             false
         }
+    }
+
+    fn evaluate_selection_many<'a>(
+        &'a self,
+        name: &str,
+        lookup: &'a mut HashMap<String, Vec<bool>>,
+        events: &[&Event],
+    ) -> &'a [bool] {
+        lookup
+            .entry(name.to_string())
+            .or_insert_with(|| {
+                self.selections
+                    .get(name)
+                    .map(|selection| selection.evaluate_many(events))
+                    .unwrap_or_else(|| vec![false; events.len()])
+            })
+            .as_slice()
     }
 
     fn eval(&self, event: &Event, ast: &Ast, lookup: &mut HashMap<String, bool>) -> bool {
@@ -142,6 +172,86 @@ impl Detection {
             }
             Ast::And(ref left, ref right) => {
                 self.eval(event, left, lookup) && self.eval(event, right, lookup)
+            }
+        }
+    }
+
+    fn eval_many(
+        &self,
+        events: &[&Event],
+        ast: &Ast,
+        lookup: &mut HashMap<String, Vec<bool>>,
+    ) -> Vec<bool> {
+        match ast {
+            Ast::Selection(s) => Vec::from(self.evaluate_selection_many(s, lookup, events)),
+            Ast::OneOf(s) => {
+                let mut result = vec![false; events.len()];
+                for name in self
+                    .selections
+                    .keys()
+                    .filter(|name| match_tokenized(s, name, false))
+                {
+                    let values = self.evaluate_selection_many(name, lookup, events);
+                    for (res, value) in result.iter_mut().zip(values.iter()) {
+                        *res |= *value;
+                    }
+                }
+                result
+            }
+            Ast::OneOfThem => {
+                let mut result = vec![false; events.len()];
+                for name in self.selections.keys() {
+                    let values = self.evaluate_selection_many(name, lookup, events);
+                    for (res, value) in result.iter_mut().zip(values.iter()) {
+                        *res |= *value;
+                    }
+                }
+                result
+            }
+            Ast::AllOf(s) => {
+                let mut result = vec![true; events.len()];
+                for name in self
+                    .selections
+                    .keys()
+                    .filter(|name| match_tokenized(s, name, false))
+                {
+                    let values = self.evaluate_selection_many(name, lookup, events);
+                    for (res, value) in result.iter_mut().zip(values.iter()) {
+                        *res &= *value;
+                    }
+                }
+                result
+            }
+            Ast::AllOfThem => {
+                let mut result = vec![true; events.len()];
+                for name in self.selections.keys() {
+                    let values = self.evaluate_selection_many(name, lookup, events);
+                    for (res, value) in result.iter_mut().zip(values.iter()) {
+                        *res &= *value;
+                    }
+                }
+                result
+            }
+            Ast::Not(ref operand) => self
+                .eval_many(events, operand, lookup)
+                .into_iter()
+                .map(|value| !value)
+                .collect(),
+            Ast::Or(ref left, ref right) => {
+                let mut left_values = self.eval_many(events, left, lookup);
+                let right_values = self.eval_many(events, right, lookup);
+                for (left_value, right_value) in left_values.iter_mut().zip(right_values.iter()) {
+                    *left_value |= *right_value;
+                }
+                left_values
+            }
+            Ast::And(ref left, ref right) => {
+                let mut left_values = self.eval_many(events, left, lookup);
+                let right_values = self.eval_many(events, right, lookup);
+                for (left_value, right_value) in left_values.iter_mut().zip(right_values.iter()) {
+                    *left_value &= *right_value;
+                }
+                left_values
             }
         }
     }

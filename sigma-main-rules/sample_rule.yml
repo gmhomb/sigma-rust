@@ -1,0 +1,9 @@
+title: Sample Sigma Rule
+id: 00000000-0000-0000-0000-000000000001
+logsource:
+  category: test
+detection:
+  selection:
+    field: value
+  condition: selection
+level: low

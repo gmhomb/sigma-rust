@@ -34,3 +34,11 @@ pub fn events_from_json(json: &str) -> Result<Vec<Event>, serde_json::Error> {
 pub fn check_rule(rule: &Rule, event: &Event) -> bool {
     rule.is_match(event)
 }
+
+/// Check which events match a rule and return a vector with the results.
+pub fn check_rule_events<'a, I>(rule: &Rule, events: I) -> Vec<bool>
+where
+    I: IntoIterator<Item = &'a Event>,
+{
+    rule.match_events(events)
+}

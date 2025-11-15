@@ -207,6 +207,10 @@ impl Field {
         // 2. match_all = true: all conditions fired => return true
         self.modifier.match_all || self.values.is_empty()
     }
+
+    pub(crate) fn evaluate_many(&self, events: &[&Event]) -> Vec<bool> {
+        events.iter().map(|event| self.evaluate(event)).collect()
+    }
 }
 
 #[cfg(test)]
