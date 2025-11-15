@@ -77,12 +77,13 @@ level: medium
         ]"#;
         let events = events_from_json(event_json).unwrap();
 
-        for (i, event) in events.iter().enumerate() {
+        let matches = rule.match_events(events.iter());
+        for (i, does_match) in matches.iter().enumerate() {
             println!(
                 "JSON event #{} matches the rule '{}': {}",
                 i + 1,
                 rule.title,
-                rule.is_match(event)
+                does_match
             );
         }
     }

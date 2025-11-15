@@ -1,4 +1,4 @@
-use sigma_rust::{rule_from_yaml, Event, Rule};
+use sigma_rust::{check_rule_events, rule_from_yaml, Event, Rule};
 
 #[test]
 fn test_match_rule_with_keywords() {
@@ -207,4 +207,29 @@ fn test_match_exists_modifier() {
     assert!(rule.is_match(&event_1));
     assert!(!rule.is_match(&event_2));
     assert!(!rule.is_match(&event_3));
+}
+
+#[test]
+fn test_match_multiple_events_in_batch() {
+    let yaml = r#"
+    title: Batch processing
+    logsource:
+    detection:
+        selection:
+            status: success
+        condition: selection
+    "#;
+
+    let rule = rule_from_yaml(yaml).unwrap();
+    let events = vec![
+        Event::from([("status", "success")]),
+        Event::from([("status", "failure")]),
+        Event::from([("status", "success")]),
+    ];
+
+    let matches = rule.match_events(events.iter());
+    assert_eq!(matches, vec![true, false, true]);
+
+    let function_results = check_rule_events(&rule, events.iter());
+    assert_eq!(matches, function_results);
 }
